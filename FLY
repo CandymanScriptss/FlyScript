@@ -1,0 +1,101 @@
+local player = game.Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local flying = false
+local flySpeed = 50
+local bodyVelocity
+local flyingDirection = Vector3.new(0, 0, 0)
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Parent = player.PlayerGui
+
+-- Create the joystick frame
+local joystickFrame = Instance.new("Frame")
+joystickFrame.Size = UDim2.new(0, 200, 0, 200)
+joystickFrame.Position = UDim2.new(0, 20, 0, game:GetService("Workspace").CurrentCamera.ViewportSize.Y - 220)
+joystickFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+joystickFrame.BackgroundTransparency = 0.5
+joystickFrame.Parent = screenGui
+
+-- Create the joystick thumb
+local joystickThumb = Instance.new("Frame")
+joystickThumb.Size = UDim2.new(0, 100, 0, 100)
+joystickThumb.Position = UDim2.new(0.5, -50, 0.5, -50)
+joystickThumb.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+joystickThumb.Parent = joystickFrame
+
+-- Flying start and stop functions
+local function startFlying()
+    if not flying then
+        flying = true
+        bodyVelocity = Instance.new("BodyVelocity")
+        bodyVelocity.MaxForce = Vector3.new(400000, 400000, 400000)
+        bodyVelocity.Velocity = Vector3.new(0, flySpeed, 0)
+        bodyVelocity.Parent = character:WaitForChild("HumanoidRootPart")
+    end
+end
+
+local function stopFlying()
+    if flying then
+        flying = false
+        if bodyVelocity then
+            bodyVelocity:Destroy()
+        end
+    end
+end
+
+-- Toggle fly mode with touch
+local userInputService = game:GetService("UserInputService")
+userInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.UserInputType == Enum.UserInputType.Touch then
+        if flying then
+            stopFlying()
+        else
+            startFlying()
+        end
+    end
+end)
+
+-- Joystick control logic
+local touchStartPosition = nil
+local touchMoveDirection = Vector3.new(0, 0, 0)
+
+joystickFrame.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.UserInputType == Enum.UserInputType.Touch then
+        touchStartPosition = input.Position
+    end
+end)
+
+joystickFrame.InputChanged:Connect(function(input)
+    if touchStartPosition then
+        local delta = input.Position - touchStartPosition
+        -- Limit the distance for joystick movement (radius = 100)
+        if delta.Magnitude > 100 then
+            delta = delta.Unit * 100
+        end
+
+        -- Update joystick thumb position
+        joystickThumb.Position = UDim2.new(0.5, delta.X, 0.5, delta.Y)
+
+        -- Update flying direction based on joystick movement
+        flyingDirection = Vector3.new(delta.X, 0, -delta.Y) -- X for left/right, Z for forward/backward
+    end
+end)
+
+joystickFrame.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch then
+        -- Reset joystick thumb position when touch ends (with easing)
+        joystickThumb:TweenPosition(UDim2.new(0.5, -50, 0.5, -50), Enum.EasingDirection.Out, Enum.EasingStyle.Quart, 0.2, true)
+        flyingDirection = Vector3.new(0, 0, 0) -- Reset flying direction
+    end
+end)
+
+-- Main flying movement loop (combining horizontal and vertical)
+game:GetService("RunService").Heartbeat:Connect(function()
+    if flying then
+        -- Apply flying direction for horizontal movement and upward velocity
+        bodyVelocity.Velocity = flyingDirection * flySpeed + Vector3.new(0, flySpeed, 0)
+    end
+end)
